@@ -52976,7 +52976,7 @@ const LDrive = (() => {
 const C = LCore;
 const App = {
   view: 'library', project: null, pcm: null, wavUrl: null, job: null, dirty: false,
-  settings: { lang: 'en', theme: 'auto', asr: null, llm: null, precision: {}, clientId: '', driveLinks: [], punctuate: true, quran: true },
+  settings: { lang: 'en', theme: 'auto', asr: null, llm: null, precision: {}, clientId: '', driveLinks: [], punctuate: true, quran: true, live: true },
   dictionary: [], profiles: [], gpu: { ok: false, f16: false },
 };
 const VIEWS = {};
@@ -53470,7 +53470,7 @@ function player() {
 }
 
 /* ---------- step 1: create or import ---------- */
-const rec = { session: null, blob: null, devices: [], device: '', url: null, wantLive: false, live: null, result: null };
+const rec = { session: null, blob: null, devices: [], device: '', url: null, live: null, result: null };
 
 function liveBox() {
   const box = h('div', { class: 'live', 'aria-live': 'polite' });
@@ -53578,12 +53578,16 @@ function recorderCard() {
   const start = async () => {
     if (await LAudio.orphanRecording()) throw new Error(T('Save or delete the unsaved recording first.', 'احفظ التسجيل غير المحفوظ أو احذفه أولاً.'));
     rec.result = null; rec.live = null;
-    if (rec.wantLive) {
-      if (App.job) throw new Error(T('Wait for the current job to finish.', 'انتظر انتهاء المهمة الحالية.'));
+    // live text must never stop a recording from starting
+    if (App.settings.live && !App.job) {
       toast(T('Preparing the speech model…', 'تجهيز نموذج الصوت…'));
-      await ensureAsr();
-      rec.live = startLive(() => rec.paintLive?.());
-    }
+      try {
+        await ensureAsr();
+        rec.live = startLive(() => rec.paintLive?.());
+      } catch (e) {
+        toast(T('Recording without live text: ', 'التسجيل بدون نص مباشر: ') + e.message);
+      }
+    } else if (App.settings.live) toast(T('Recording without live text: another job is running.', 'التسجيل بدون نص مباشر: هناك مهمة قيد التنفيذ.'));
     rec.session = await LAudio.startRecorder(rec.device, s => rec.draw?.(s), rec.live ? x => rec.live.push(x) : null);
     rec.devices = (await LAudio.inputDevices()).filter(d => d.deviceId);
     render();
@@ -53634,7 +53638,7 @@ function recorderCard() {
         btn(T('Recover it', 'استعادته'), () => { rec.blob = b; rec.url = URL.createObjectURL(b); render(); }, 'sm gold')));
     }).catch(() => {});
     body.push(recover, field(T('Input device', 'جهاز الإدخال'), device),
-      check(T('Live transcription — show the text while I speak', 'تفريغ مباشر — أظهر النص أثناء الحديث'), rec.wantLive, v => { rec.wantLive = v; }),
+      check(T('Live transcription — show the text while I speak', 'تفريغ مباشر — أظهر النص أثناء الحديث'), App.settings.live, v => { App.settings.live = v; saveSettings(); }),
       h('div', { class: 'row' }, btn('● ' + T('Start recording', 'ابدأ التسجيل'), start, 'gold big')));
   }
   return card(...body);
