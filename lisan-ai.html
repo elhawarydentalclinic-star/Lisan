@@ -52239,6 +52239,17 @@ const LEngines = (() => {
     return el ? URL.createObjectURL(new Blob([el.textContent], { type: 'text/javascript' })) : 'src/' + name + '-worker.js';
   }
 
+  // left set if the page dies while the speech model is working (phones run out of memory)
+  let busy = 0;
+  async function guard(name, model, job) {
+    if (name !== 'asr') return job();
+    busy++;
+    try { localStorage.setItem('lisan-busy', model); } catch { /* storage blocked */ }
+    try { return await job(); } finally {
+      if (!--busy) try { localStorage.removeItem('lisan-busy'); } catch { /* storage blocked */ }
+    }
+  }
+
   function engine(name, libKey) {
     let worker = null, seq = 0;
     const waiting = new Map();
@@ -52276,14 +52287,14 @@ const LEngines = (() => {
         state.loading = model; state.error = null; state.progress = null; emit();
         try {
           const lib = await libSource(libKey);
-          await call({ type: 'load', lib, model, ...extra }, p => { state.progress = p; emit(); });
+          await guard(name, model, () => call({ type: 'load', lib, model, ...extra }, p => { state.progress = p; emit(); }));
           state.model = model; state.info = extra;
         } catch (e) {
           state.error = e.message; kill(e.message); state.error = e.message; emit(); throw e;
         }
         state.loading = null; state.progress = null; emit();
       },
-      run: (msg, transfer) => call({ type: 'run', ...msg }, null, transfer),
+      run: (msg, transfer) => guard(name, state.model, () => call({ type: 'run', ...msg }, null, transfer)),
       unload() { kill('Model unloaded'); },
     };
   }
@@ -54214,6 +54225,13 @@ async function start() {
   const low = (navigator.deviceMemory || 8) <= 4;
   // hardware-aware defaults; the user can change both in the model manager
   App.settings.asr ||= LCONFIG.asr[0].id; // runs on the GPU, and on the processor where there is none
+  // phones and tablets crash loading the large speech models: start them on the smallest one, without live text
+  let crashed = null;
+  try { crashed = localStorage.getItem('lisan-busy'); localStorage.removeItem('lisan-busy'); } catch { /* storage blocked */ }
+  if (mobile && (!App.settings.phoneDefaults || crashed)) {
+    Object.assign(App.settings, { asr: LCONFIG.asr.find(x => x.tier === 'low').id, live: false, phoneDefaults: true });
+    saveSettings();
+  }
   App.settings.llm ||= low ? LCONFIG.llm[0].id : mobile ? LCONFIG.llm[1].id : LCONFIG.llm[3].id;
   applyLook();
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyLook);
@@ -54228,6 +54246,7 @@ async function start() {
     navigator.serviceWorker.register('sw.js').catch(e => console.warn('service worker', e));
   }
   render();
+  if (mobile && crashed) toast(T('The app closed while the speech model was working, probably out of memory. It now uses the smallest model, with live text off.', 'أُغلق التطبيق أثناء عمل نموذج الصوت، غالباً لنفاد الذاكرة. يستخدم الآن أصغر نموذج، دون تفريغ مباشر.'), true);
 }
 start().catch(e => { console.error(e); toast(e.message, true); });
 
