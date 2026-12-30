@@ -1,0 +1,24 @@
+{
+ "name": "Lisan AI",
+ "short_name": "Lisan AI",
+ "description": "Arabic Speech Intelligence & Linguistic Transformation",
+ "start_url": "./lisan-ai.html",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#0E1A4D",
+ "theme_color": "#0E1A4D",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any maskable"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  }
+ ]
+}
