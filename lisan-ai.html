@@ -53129,10 +53129,13 @@ async function addAudio(blob, name, intoProject) {
 const asrModel = () => LCONFIG.asr.find(m => m.id === App.settings.asr) || LCONFIG.asr[0];
 const llmModel = () => LCONFIG.llm.find(m => m.id === App.settings.llm) || LCONFIG.llm[1];
 
+// iPhone and iPad browsers close the page when the speech model uses the graphics chip: use the processor there
+const asrOnGpu = () => App.gpu.ok && !(/iPhone|iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent)));
+
 function asrPrecision(m) {
   const chosen = App.settings.precision[m.id];
   if (chosen && m.mb[chosen] && (chosen !== 'q4f16' || App.gpu.f16)) return chosen;
-  return !App.gpu.ok && m.mb.q8 ? 'q8' : 'q4';
+  return !asrOnGpu() && m.mb.q8 ? 'q8' : 'q4';
 }
 
 async function rememberDownload(key) {
@@ -53143,7 +53146,7 @@ async function rememberDownload(key) {
 }
 
 async function ensureAsr() {
-  const m = asrModel(), dtype = asrPrecision(m), device = App.gpu.ok ? 'webgpu' : 'wasm';
+  const m = asrModel(), dtype = asrPrecision(m), device = asrOnGpu() ? 'webgpu' : 'wasm';
   const s = LEngines.asr.state;
   if (s.model === m.id && s.info?.dtype === dtype) return { m, dtype, device };
   await LEngines.asr.load(m.id, { dtype, device, engine: m.engine });
